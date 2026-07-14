@@ -61,31 +61,115 @@ function isPastSlot(dateStr, hour) {
   return slotDateTime.getTime() <= now.getTime();
 }
 
-// ---------- 데이터 로드 ----------
-async function fetchRooms() {
-  const { data, error } = await supabaseClient
-    .from("rooms")
-    .select("*")
-    .order("id", { ascending: true });
-  if (error) {
-    console.error("회의실 정보 조회 실패", error);
-    showToast("회의실 정보를 불러오지 못했습니다.");
-    return;
+const NETWORK_TIMEOUT_MS = 4000;
+
+// supabase-js는 네트워크 장애 시 내부적으로 여러 차례 재시도한 뒤에야 에러를 반환해
+// 오프라인일 때 몇 초씩 걸릴 수 있다. 그래서 요청에 타임아웃을 씌워 캐시 폴백을 빠르게 태운다.
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
+}
+
+// ---------- 오프라인 캐시(localStorage) ----------
+const LS_ROOMS_KEY = "coroom:rooms";
+const LS_RESERVATIONS_PREFIX = "coroom:reservations:";
+
+function saveCache(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    // 저장 실패(프라이빗 모드 등)는 무시 - 캐시는 best-effort
   }
-  rooms = data || [];
+}
+
+function loadCache(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function setOfflineBannerVisible(visible) {
+  const banner = document.getElementById("offline-banner");
+  if (!banner) return;
+  banner.classList.toggle("hidden", !visible);
+}
+
+// ---------- 데이터 로드 ----------
+// 네트워크가 끊기면 supabase-js의 fetch가 {error}를 반환하지 않고 예외를 던질 수 있어
+// 두 함수 모두 try/catch로 감싸 오프라인 캐시 폴백 경로를 항상 타도록 한다.
+async function fetchRooms() {
+  if (!navigator.onLine) {
+    const cached = loadCache(LS_ROOMS_KEY);
+    if (cached) {
+      rooms = cached;
+      setOfflineBannerVisible(true);
+      return;
+    }
+  }
+  try {
+    const { data, error } = await withTimeout(
+      supabaseClient.from("rooms").select("*").order("id", { ascending: true }),
+      NETWORK_TIMEOUT_MS
+    );
+    if (error) throw error;
+    rooms = data || [];
+    saveCache(LS_ROOMS_KEY, rooms);
+    setOfflineBannerVisible(false);
+  } catch (err) {
+    console.error("회의실 정보 조회 실패", err);
+    const cached = loadCache(LS_ROOMS_KEY);
+    if (cached) {
+      rooms = cached;
+      setOfflineBannerVisible(true);
+    } else {
+      showToast("회의실 정보를 불러오지 못했습니다.");
+    }
+  }
 }
 
 async function fetchReservations(dateStr) {
-  const { data, error } = await supabaseClient
-    .from("reservations")
-    .select("*")
-    .eq("reservation_date", dateStr);
-  if (error) {
-    console.error("예약 조회 실패", error);
-    showToast("예약 현황을 불러오지 못했습니다.");
-    return;
+  if (!navigator.onLine) {
+    const cached = loadCache(LS_RESERVATIONS_PREFIX + dateStr);
+    if (cached) {
+      reservations = cached;
+      setOfflineBannerVisible(true);
+      return;
+    }
   }
-  reservations = data || [];
+  try {
+    const { data, error } = await withTimeout(
+      supabaseClient.from("reservations").select("*").eq("reservation_date", dateStr),
+      NETWORK_TIMEOUT_MS
+    );
+    if (error) throw error;
+    reservations = data || [];
+    saveCache(LS_RESERVATIONS_PREFIX + dateStr, reservations);
+    setOfflineBannerVisible(false);
+  } catch (err) {
+    console.error("예약 조회 실패", err);
+    const cached = loadCache(LS_RESERVATIONS_PREFIX + dateStr);
+    if (cached) {
+      reservations = cached;
+      setOfflineBannerVisible(true);
+    } else {
+      reservations = [];
+      showToast("예약 현황을 불러오지 못했습니다.");
+    }
+  }
 }
 
 async function reloadAndRenderGrid() {
@@ -473,9 +557,95 @@ function subscribeRealtime() {
     .subscribe();
 }
 
+// ---------- PWA: 서비스 워커 ----------
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch((err) => {
+      console.error("서비스 워커 등록 실패", err);
+    });
+  });
+}
+
+// ---------- PWA: 온라인/오프라인 상태 ----------
+function setupConnectivityListeners() {
+  window.addEventListener("offline", () => setOfflineBannerVisible(true));
+  window.addEventListener("online", () => {
+    setOfflineBannerVisible(false);
+    reloadAndRenderGrid();
+  });
+  if (!navigator.onLine) setOfflineBannerVisible(true);
+}
+
+// ---------- PWA: 홈 화면에 추가 안내 ----------
+const INSTALL_DISMISSED_KEY = "coroom:install-dismissed";
+let deferredInstallPrompt = null;
+
+function isStandaloneDisplay() {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function isMobileUserAgent() {
+  return /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+}
+
+function isIOSUserAgent() {
+  return /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+}
+
+function showInstallBanner(kind) {
+  if (localStorage.getItem(INSTALL_DISMISSED_KEY) === "1") return;
+  if (isStandaloneDisplay()) return;
+
+  const banner = document.getElementById("install-banner");
+  const desc = document.getElementById("install-banner-desc");
+  const actionBtn = document.getElementById("install-action-btn");
+
+  if (kind === "ios") {
+    desc.textContent = "Safari 하단 공유 버튼(⬆︎)을 누른 뒤 '홈 화면에 추가'를 선택하세요.";
+    actionBtn.classList.add("hidden");
+  } else {
+    desc.textContent = "앱처럼 빠르게 실행할 수 있어요.";
+    actionBtn.classList.remove("hidden");
+  }
+
+  banner.classList.remove("hidden");
+}
+
+function dismissInstallBanner() {
+  document.getElementById("install-banner").classList.add("hidden");
+  localStorage.setItem(INSTALL_DISMISSED_KEY, "1");
+}
+
+function setupInstallBanner() {
+  document.getElementById("install-dismiss-btn").addEventListener("click", dismissInstallBanner);
+  document.getElementById("install-action-btn").addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById("install-banner").classList.add("hidden");
+  });
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (isMobileUserAgent()) showInstallBanner("android");
+  });
+
+  if (isStandaloneDisplay()) return;
+  if (isIOSUserAgent()) showInstallBanner("ios");
+}
+
 // ---------- 초기화 ----------
 async function init() {
   setupTabs();
+  registerServiceWorker();
+  setupConnectivityListeners();
+  setupInstallBanner();
 
   document.getElementById("date-input").value = selectedDate;
   document.getElementById("date-input").addEventListener("change", (e) => {

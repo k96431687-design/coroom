@@ -13,7 +13,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 14px 24px;
+  padding-top: calc(14px + env(safe-area-inset-top));
   background: #1f2937;
   color: #fff;
 }
@@ -412,6 +415,85 @@ main {
   display: none;
 }
 
+/* 오프라인 배너 */
+.offline-banner {
+  background: #92400e;
+  color: #fff;
+  text-align: center;
+  font-size: 13px;
+  padding: 8px 12px;
+  padding-top: calc(8px + env(safe-area-inset-top));
+}
+
+.offline-banner.hidden {
+  display: none;
+}
+
+/* 홈 화면에 추가 배너 */
+.install-banner {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #1f2937;
+  color: #fff;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  z-index: 300;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.install-banner.hidden {
+  display: none;
+}
+
+.install-banner-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.install-banner-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.install-banner-text strong {
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+.install-action-btn.hidden {
+  display: none;
+}
+
+.install-action-btn {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.install-dismiss-btn {
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px;
+  flex-shrink: 0;
+}
+
 /* 반응형 */
 @media (max-width: 768px) {
   main {
@@ -420,9 +502,31 @@ main {
 
   .app-header {
     padding: 12px 14px;
+    padding-top: calc(12px + env(safe-area-inset-top));
   }
 
   #grid-table {
     min-width: 760px;
+  }
+}
+
+@media (max-width: 420px) {
+  .app-header h1 {
+    font-size: 17px;
+    width: 100%;
+  }
+
+  .tabs {
+    width: 100%;
+  }
+
+  .tab-btn {
+    flex: 1;
+    text-align: center;
+    padding: 6px 8px;
+  }
+
+  .date-bar {
+    flex-wrap: wrap;
   }
 }
