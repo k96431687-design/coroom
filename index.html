@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>coroom - 회의실 예약 시스템</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="app-header">
+  <h1>coroom</h1>
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="dashboard">예약 현황</button>
+    <button class="tab-btn" data-tab="rooms">회의실 안내</button>
+  </nav>
+</header>
+
+<main>
+  <!-- 대시보드 -->
+  <section id="tab-dashboard" class="tab-panel active">
+    <div class="date-bar">
+      <button id="prev-day-btn" class="icon-btn" title="이전 날짜">◀</button>
+      <input type="date" id="date-input" />
+      <button id="next-day-btn" class="icon-btn" title="다음 날짜">▶</button>
+      <button id="today-btn" class="today-btn">오늘</button>
+    </div>
+
+    <div class="grid-wrapper">
+      <table id="grid-table">
+        <thead>
+          <tr id="grid-header-row">
+            <th class="time-col-header">시간</th>
+          </tr>
+        </thead>
+        <tbody id="grid-body">
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 회의실 안내 -->
+  <section id="tab-rooms" class="tab-panel">
+    <div id="room-cards" class="room-cards"></div>
+  </section>
+</main>
+
+<!-- 예약 생성 모달 -->
+<div id="booking-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <h2>회의실 예약</h2>
+    <form id="booking-form">
+      <label>회의실
+        <select id="form-room" required></select>
+      </label>
+      <p id="room-note-banner" class="room-note-banner hidden"></p>
+
+      <label>날짜
+        <input type="text" id="form-date" disabled />
+      </label>
+
+      <div class="time-row">
+        <label>시작 시간
+          <select id="form-start" required></select>
+        </label>
+        <label>종료 시간
+          <select id="form-end" required></select>
+        </label>
+      </div>
+
+      <label>회의 제목
+        <input type="text" id="form-title" required maxlength="80" placeholder="예: 주간 팀 회의" />
+      </label>
+
+      <label>예약자명
+        <input type="text" id="form-reserver" required maxlength="30" placeholder="이름" />
+      </label>
+
+      <label>부서
+        <input type="text" id="form-department" required maxlength="30" placeholder="예: 마케팅팀" />
+      </label>
+
+      <p id="form-error" class="form-error hidden"></p>
+
+      <div class="modal-actions">
+        <button type="button" id="modal-cancel-btn" class="btn-secondary">취소</button>
+        <button type="submit" class="btn-primary">예약하기</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 예약 상세/취소 패널 -->
+<div id="detail-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <h2>예약 상세</h2>
+    <dl class="detail-list" id="detail-content"></dl>
+    <div class="modal-actions">
+      <button type="button" id="detail-close-btn" class="btn-secondary">닫기</button>
+      <button type="button" id="detail-cancel-btn" class="btn-danger">예약 취소</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+</body>
+</html>
